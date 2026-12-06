@@ -31,6 +31,8 @@ import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDG
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
 import com.android.launcher3.R
 import com.android.launcher3.dagger.ApplicationContext
+import com.android.launcher3.folder.FolderIcon
+import com.android.launcher3.folder.LargeFolderSizeSheet
 import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider
 import com.android.launcher3.homescreenfiles.HomeScreenFilesRenameDialogFactory
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtils
@@ -61,7 +63,25 @@ object PopupDataSource : PopupDataMapper {
             }
         }
 
+    // Popup data for resizing a home screen folder (regular / enlarged / XXL).
+    private val resizeFolderDataSource =
+        PopupData(
+            iconResId = R.drawable.ic_resize_folder,
+            labelResId = R.string.large_folder_resize_label,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+            type = "resize_folder",
+        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            val launcher = activityContext as? Launcher
+            if (launcher != null && view is FolderIcon) {
+                LargeFolderSizeSheet.show(launcher, view)
+            }
+        }
+
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
+        if (itemInfo.itemType == ITEM_TYPE_FOLDER && itemInfo.container == CONTAINER_DESKTOP) {
+            return listOf(resizeFolderDataSource, removeDataSource)
+        }
         return when (itemInfo.itemType) {
             ITEM_TYPE_FOLDER,
             ITEM_TYPE_APP_GROUP,

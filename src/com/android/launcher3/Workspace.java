@@ -590,6 +590,41 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             enforceDragParity("onDragSessionStart", 0, 0);
         }
 
+        if (mLauncher.getDrawerFolderController().beginDrag(dragObject, options)) {
+            // The drag started in the app drawer and stays there (so it can create or fill drawer
+            // folders) until it enters the home zone, see onDrawerDragHandedOver().
+            mDrawerDragPending = true;
+            return;
+        }
+        mDrawerDragPending = false;
+        startWorkspaceDrag(dragObject, options);
+    }
+
+    private void goToDragState(DragOptions options) {
+        if (!mLauncher.isInState(EDIT_MODE)) {
+            mLauncher.getStateManager().goToState(
+                    (enableCursorDrivenWorkflows() && options.isMouseDrag)
+                            ? DESKTOP_DRAG_MODE : SPRING_LOADED);
+        }
+    }
+
+    /**
+     * Called when a drag that started in the app drawer is moved into the home zone. From here on
+     * it behaves like any other drag onto the workspace.
+     */
+    public void onDrawerDragHandedOver(DragObject dragObject, DragOptions options) {
+        if (!mDrawerDragPending) {
+            return;
+        }
+        mDrawerDragPending = false;
+        startWorkspaceDrag(dragObject, options);
+        if (enableDragStartEndMultiDispatch()) {
+            // onDragStart() was skipped while the drag was held in the app drawer.
+            goToDragState(options);
+        }
+    }
+
+    private void startWorkspaceDrag(DragObject dragObject, DragOptions options) {
         if (mDragInfo != null && mDragInfo.cell != null) {
             CellLayout layout = (CellLayout) (mDragInfo.cell instanceof LauncherAppWidgetHostView
                     ? dragObject.dragView.getContentViewParent().getParent()
@@ -650,18 +685,17 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             enforceDragParity("onDragStart", 0, 0);
         }
 
-        if (enableDragStartEndMultiDispatch()) {
-            if (!mLauncher.isInState(EDIT_MODE)) {
-                mLauncher.getStateManager().goToState(
-                        (enableCursorDrivenWorkflows() && options.isMouseDrag)
-                                ? DESKTOP_DRAG_MODE : SPRING_LOADED);
-            }
+        if (enableDragStartEndMultiDispatch() && !mDrawerDragPending) {
+            goToDragState(options);
         }
     }
 
     private boolean isTwoPanelEnabled() {
         return !FOLDABLE_SINGLE_PAGE.get() && mLauncher.mDeviceProfile.getDeviceProperties().isTwoPanels();
     }
+
+    /** True while a drag that began in the app drawer has not yet been handed to the workspace. */
+    private boolean mDrawerDragPending = false;
 
     public void deferRemoveExtraEmptyScreen() {
         mDeferRemoveExtraEmptyScreen = true;
@@ -673,7 +707,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             enforceDragParity("onDragEnd", 0, 0);
         }
 
-        if (enableDragStartEndMultiDispatch()) {
+        if (enableDragStartEndMultiDispatch() && !mDrawerDragPending) {
             if (!mLauncher.isInState(EDIT_MODE)) {
                 mLauncher.getStateManager().goToState(NORMAL);
             }
@@ -691,7 +725,13 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (mDropToLayout != null && mDropToLayout.getDeferResetSolution()) {
             mDropToLayout.clearPreviousDragSolution();
         }
-
+        if (mDrawerDragPending) {
+            // The drag never reached the workspace: nothing was added and the state never changed.
+            mDrawerDragPending = false;
+            mDragInfo = null;
+            mDragSourceInternal = null;
+            return;
+        }
         runOnLauncherState(NORMAL, ()-> {
             if (!mDeferRemoveExtraEmptyScreen) {
                 removeExtraEmptyScreen(true /* stripEmptyScreens */);

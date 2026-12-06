@@ -82,6 +82,7 @@ import com.android.launcher3.DropTarget;
 import com.android.launcher3.ExtendedEditText;
 import com.android.launcher3.Flags;
 import com.android.launcher3.Launcher;
+import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.OnAlarmListener;
 import com.android.launcher3.R;
 import com.android.launcher3.ShortcutAndWidgetContainer;
@@ -265,6 +266,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
     private boolean mSuppressFolderDeletion = false;
     private boolean mSuppressContentUpdate = false;
+    // True when the item being dragged out was put back because the drag continues as a copy.
+    private boolean mDragItemRestored = false;
 
     private boolean mItemAddedBackToSelfViaIcon = false;
     private boolean mIsEditingName = false;
@@ -844,6 +847,8 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mDeleteFolderOnDropCompleted = false;
 
         cancelRunningAnimations();
+
+        mFolderIcon.setLargeAnimationMode(true);
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ true);
 
@@ -1015,6 +1020,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mContent.snapToPageImmediately(mContent.getDestinationPage());
 
         cancelRunningAnimations();
+        mFolderIcon.setLargeAnimationMode(true);
         AnimatorSet animatorSet = getFolderAnimationManager()
                 .createAnimatorSet(/* isOpening */ false);
 
@@ -1070,6 +1076,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
 
         if (mFolderIcon != null) {
             mFolderIcon.setVisibility(View.VISIBLE);
+            mFolderIcon.setLargeAnimationMode(false);
             mFolderIcon.setIconVisible(true);
             mFolderIcon.mFolderName.getFloatingViewTextAlpha().setValue(1f);
             if (wasAnimated) {
@@ -1110,7 +1117,10 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         setState(STATE_CLOSED);
         mContent.setCurrentPage(0);
 
-        if (Flags.enableExpressiveFolderExpansion()) {
+        // Drawer folders never animate the launcher scrim/zoom (see FolderSpringAnimatorSet), so
+        // there is nothing to reset, and resetting would clobber the all apps scrim.
+        if (Flags.enableExpressiveFolderExpansion()
+                && mInfo.container != LauncherSettings.Favorites.CONTAINER_ALL_APPS) {
             FolderAnimationSpringBuilderManager.resetLauncherScale(mLauncherDelegate);
             FolderAnimationSpringBuilderManager.resetScrimAndZoom(mLauncherDelegate);
         }
@@ -1294,7 +1304,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
                     && target != this) {
                 replaceFolderWithFinalItem();
             }
-        } else {
+        } else if (!mDragItemRestored) {
             // The drag failed, we need to return the item to the folder
             ItemInfo info = d.dragInfo;
             View icon = (mCurrentDragView != null && mCurrentDragView.getTag() == info)
@@ -1325,6 +1335,7 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         mDeleteFolderOnDropCompleted = false;
         mIsDragInProgress = false;
         mItemAddedBackToSelfViaIcon = false;
+        mDragItemRestored = false;
         mCurrentDragView = null;
 
         // Reordering may have occured, and we need to save the new item locations. We do this once
@@ -1675,6 +1686,16 @@ public class Folder extends AbstractFloatingView implements ClipPathView, DragSo
         if (v != null) {
             v.setVisibility(VISIBLE);
         }
+    }
+
+    /**
+     * Puts the item that is being dragged out back into the folder. Used by drawer folders: an app
+     * dragged to the home screen leaves a copy there, the app itself stays in the folder.
+     */
+    public void restoreDraggedItem(ItemInfo item) {
+        mDragItemRestored = true;
+        mDeleteFolderOnDropCompleted = false;
+        addFolderContent(item, item.rank, false);
     }
 
     /** Add an app or shortcut */

@@ -34,6 +34,7 @@ import com.android.launcher3.LauncherAnimUtils.HOTSEAT_SCALE_PROPERTY_FACTORY
 import com.android.launcher3.LauncherAnimUtils.SCALE_INDEX_FOLDER_ANIM
 import com.android.launcher3.LauncherAnimUtils.WORKSPACE_SCALE_PROPERTY_FACTORY
 import com.android.launcher3.LauncherAnimUtils.getScaleProperty
+import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_ALL_APPS
 import com.android.launcher3.R
 import com.android.launcher3.Utilities.isDarkTheme
 import com.android.launcher3.anim.SpringAnimationBuilder
@@ -94,23 +95,28 @@ class FolderSpringAnimatorSet(val animatorSet: AnimatorSet) {
             )
             addClipRevealAnimators(folder, animatorSet, clipRevealData)
             addAlphaAndColorAnimators(folder, animatorSet, folderAnimData)
-            addWorkspaceAnimators(
-                folder.context,
-                animatorSet,
-                folderAnimData.isOpening,
-                launcherDelegate,
-                isOnDesktop,
-            )
-            if (!isOnDesktop) {
-                launcherDelegate.launcher?.depthController?.folderZoom?.let {
-                    addWallpaperZoomAnimator(
-                        folder.context,
-                        animatorSet,
-                        folderAnimData.isOpening,
-                        it,
-                        stiffnessShapePosition,
-                        dampingShapePosition,
-                    )
+            // Folders in the app drawer must not touch the launcher scrim, workspace/hotseat scale
+            // or wallpaper zoom: while all apps is open the scrim draws the drawer's frosted panel,
+            // so animating it makes the drawer background flash/dim and lose its blur style.
+            if (folder.info.container != CONTAINER_ALL_APPS) {
+                addWorkspaceAnimators(
+                    folder.context,
+                    animatorSet,
+                    folderAnimData.isOpening,
+                    launcherDelegate,
+                    isOnDesktop,
+                )
+                if (!isOnDesktop) {
+                    launcherDelegate.launcher?.depthController?.folderZoom?.let {
+                        addWallpaperZoomAnimator(
+                            folder.context,
+                            animatorSet,
+                            folderAnimData.isOpening,
+                            it,
+                            stiffnessShapePosition,
+                            dampingShapePosition,
+                        )
+                    }
                 }
             }
             iconAnimData.forEach {

@@ -149,6 +149,22 @@ public class PreviewItemManager {
         return animateDrawable;
     }
 
+    /**
+     * Forces the preview background and layout rule to be set up again on the next call to
+     * {@link #recomputePreviewDrawingParams()}, for example after the preview was re-anchored.
+     */
+    public void invalidateDrawingParams() {
+        mTotalWidth = -1;
+    }
+
+    /**
+     * Sets up the preview background and layout rule for a folder that has no items in its
+     * preview (a large folder without overflow), which would otherwise never be set up.
+     */
+    void setUpWithoutItems(int drawableSize) {
+        computePreviewDrawingParams(drawableSize, mIcon.getMeasuredWidth());
+    }
+
     public void recomputePreviewDrawingParams() {
         if (mReferenceDrawable != null) {
             computePreviewDrawingParams(mReferenceDrawable.getIntrinsicWidth(),
