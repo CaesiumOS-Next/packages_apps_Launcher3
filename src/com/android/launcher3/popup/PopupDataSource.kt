@@ -31,6 +31,7 @@ import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_CUSTOM_APPWIDGET
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_WIDGET_STACK
 import com.android.launcher3.R
 import com.android.launcher3.dagger.ApplicationContext
 import com.android.launcher3.folder.FolderIcon
@@ -47,6 +48,8 @@ import com.android.launcher3.util.PendingRequestArgs
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
+import com.android.launcher3.widget.stack.WidgetStackEditSheet
+import com.android.launcher3.widget.stack.WidgetStackView
 import javax.inject.Inject
 
 object PopupDataSource : PopupDataMapper {
@@ -80,7 +83,35 @@ object PopupDataSource : PopupDataMapper {
             }
         }
 
+    // Popup data for the editor of a widget stack.
+    private val editWidgetStackDataSource =
+        PopupData(
+            iconResId = R.drawable.ic_widget_stack,
+            labelResId = R.string.widget_stack_edit_label,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+            type = "edit_widget_stack",
+        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            val launcher = activityContext as? Launcher
+            if (launcher != null && view is WidgetStackView) {
+                WidgetStackEditSheet.show(launcher, view)
+            }
+        }
+
+    // Popup data for removing a whole widget stack.
+    private val removeWidgetStackDataSource =
+        PopupData(
+            iconResId = R.drawable.ic_remove_no_shadow,
+            labelResId = R.string.widget_stack_remove_label,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+            type = "remove_widget_stack",
+            popupAction = removeDataSource.popupAction,
+        )
+
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
+        if (itemInfo.itemType == ITEM_TYPE_WIDGET_STACK) {
+            return listOf(editWidgetStackDataSource, removeWidgetStackDataSource)
+        }
         if (itemInfo.itemType == ITEM_TYPE_FOLDER && itemInfo.container == CONTAINER_DESKTOP) {
             return listOf(resizeFolderDataSource, removeDataSource)
         }

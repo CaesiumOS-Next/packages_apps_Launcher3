@@ -35,6 +35,7 @@ import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.ItemViewProvider
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.model.data.WidgetStackInfo
 import com.android.launcher3.model.data.WorkspaceItemFactory
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.touch.WorkspaceItemCustomActionsListener
@@ -42,6 +43,7 @@ import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.LauncherWidgetHolder
 import com.android.launcher3.widget.PendingAppWidgetHostView
 import com.android.launcher3.widget.WidgetInflater
+import com.android.launcher3.widget.stack.WidgetStackView
 
 /** Utility class to inflate View for a model item */
 class ItemInflater<T>(
@@ -101,6 +103,9 @@ class ItemInflater<T>(
             Favorites.ITEM_TYPE_APPWIDGET,
             Favorites.ITEM_TYPE_CUSTOM_APPWIDGET ->
                 inflateAppWidget(item as LauncherAppWidgetInfo, context.modelWriter)
+
+            Favorites.ITEM_TYPE_WIDGET_STACK ->
+                WidgetStackView(context).apply { bind(item as WidgetStackInfo) }
 
             else -> throw RuntimeException("Invalid Item Type")
         }

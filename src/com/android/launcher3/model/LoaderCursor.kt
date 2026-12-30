@@ -34,6 +34,7 @@ import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
 import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_HOTSEAT
 import com.android.launcher3.LauncherSettings.Favorites.DESKTOP_ICON_FLAG
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
 import com.android.launcher3.LauncherSettings.Favorites.RESTORED
@@ -52,6 +53,7 @@ import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.FolderInfo
 import com.android.launcher3.model.data.IconRequestInfo
 import com.android.launcher3.model.data.ItemInfo
+import com.android.launcher3.model.data.WidgetStackInfo
 import com.android.launcher3.model.data.ItemInfoWithIcon
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.pm.UserManagerState
@@ -90,6 +92,7 @@ constructor(
     // CollectionInfo objects, which have not yet been loaded from the DB, but are expected to
     // found eventually as the loading progresses
     private val pendingCollectionInfo = IntSparseArrayMap<CollectionInfo>()
+    private val pendingWidgetStacks = IntSparseArrayMap<WidgetStackInfo>()
 
     var restoreFlag: Int = 0
 
@@ -389,6 +392,24 @@ constructor(
     }
 
     /**
+     * Returns the widget stack with the given id. Stack members can be read before the stack row
+     * itself, so a placeholder is created if the stack was not loaded yet; it is filled in when
+     * the stack row is processed.
+     */
+    fun findOrMakeWidgetStack(id: Int, loadedItems: IntSparseArrayMap<ItemInfo>): WidgetStackInfo {
+        val info = loadedItems[id]
+        if (info is WidgetStackInfo) return info
+
+        var pending = pendingWidgetStacks[id]
+        if (pending != null) return pending
+
+        pending = WidgetStackInfo()
+        pending.id = id
+        pendingWidgetStacks.put(id, pending)
+        return pending
+    }
+
+    /**
      * Adds the {@param info} to {@param dataModel} if it does not overlap with any other item,
      * otherwise marks it for deletion.
      */
@@ -417,6 +438,13 @@ constructor(
                     !info.container.isHotseatOrDesktopContainer()
             ) {
                 findOrMakeFolder(info.container, loadedItems).add(info)
+            }
+            if (
+                info.itemType == ITEM_TYPE_APPWIDGET &&
+                    !info.container.isHotseatOrDesktopContainer() &&
+                    info.container >= 0
+            ) {
+                findOrMakeWidgetStack(info.container, loadedItems).add(info)
             }
             restoreEventLogger?.logSingleFavoritesItemRestored(info.itemType)
         } else if (info.id != ItemInfo.NO_ID) {
