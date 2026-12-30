@@ -31,6 +31,7 @@ import com.android.launcher3.logging.StatsLogManager.LauncherEvent
 import com.android.launcher3.model.data.CollectionInfo
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
+import com.android.launcher3.model.data.WidgetStackInfo
 import com.android.launcher3.model.data.WorkspaceItemInfo
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.views.Snackbar
@@ -96,6 +97,21 @@ constructor(
                     activityContext.content.bindItemRemoved(itemInfo)
                 }
                 if (deleteFromDb) {
+                    activityContext.modelWriter.deleteItemFromDatabase(itemInfo, reason)
+                }
+                true
+            }
+            is WidgetStackInfo -> {
+                activityContext.content.bindItemRemoved(itemInfo)
+                if (deleteFromDb) {
+                    // The member widgets own app widget ids that must be released as well.
+                    itemInfo.getWidgets().toList().forEach {
+                        activityContext.modelWriter.deleteWidgetInfo(
+                            it,
+                            activityContext.appWidgetHolder,
+                            reason,
+                        )
+                    }
                     activityContext.modelWriter.deleteItemFromDatabase(itemInfo, reason)
                 }
                 true
