@@ -39,7 +39,7 @@ import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceGroup
 import androidx.preference.PreferenceViewHolder
-import androidx.preference.SwitchPreference
+import androidx.preference.SwitchPreferenceCompat
 import com.android.launcher3.ExtendedEditText
 import com.android.launcher3.LauncherAppState
 import com.android.launcher3.LauncherPrefs
@@ -124,7 +124,7 @@ class DevOptionsUiHelper(c: Context, attr: AttributeSet?) : PreferenceGroup(c, a
         newCategory(titleText = context.getString(R.string.compose_developer_options_section))
             .apply {
                 addPreference(
-                    SwitchPreference(context).apply {
+                    SwitchPreferenceCompat(context).apply {
                         title = context.getString(R.string.enable_composition_tracing_title)
                         summary = context.getString(R.string.enable_composition_tracing_desc)
                         isPersistent = true
@@ -480,8 +480,8 @@ class DevOptionsUiHelper(c: Context, attr: AttributeSet?) : PreferenceGroup(c, a
     }
 
     private inner class CustomSwitchPref(
-        private val bindCallback: (holder: PreferenceViewHolder, pref: SwitchPreference) -> Unit
-    ) : SwitchPreference(context) {
+        private val bindCallback: (holder: PreferenceViewHolder, pref: SwitchPreferenceCompat) -> Unit
+    ) : SwitchPreferenceCompat(context) {
 
         override fun onBindViewHolder(holder: PreferenceViewHolder) {
             super.onBindViewHolder(holder)

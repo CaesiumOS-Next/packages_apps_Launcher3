@@ -28,7 +28,7 @@
       LAUNCHER_ADD_NEW_APPS_TO_HOME_SCREEN_ENABLED(613)
       LAUNCHER_ADD_NEW_APPS_TO_HOME_SCREEN_DISABLED(614)
     -->
-    <SwitchPreference
+    <SwitchPreferenceCompat
         android:key="pref_add_icon_to_home"
         android:title="@string/auto_add_shortcuts_label"
         android:summary="@string/auto_add_shortcuts_description"
@@ -47,7 +47,7 @@
             android:persistent="false"
             android:title="@string/search_provider_title" />
 
-        <SwitchPreference
+        <SwitchPreferenceCompat
             android:key="pref_show_qsb_on_homescreen"
             android:title="@string/title_show_search_bar"
             android:summary="@string/subtitle_show_search_bar"
