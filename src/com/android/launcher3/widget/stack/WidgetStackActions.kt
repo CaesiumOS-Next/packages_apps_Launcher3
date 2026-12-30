@@ -18,11 +18,15 @@ package com.android.launcher3.widget.stack
 
 import android.util.Pair
 import android.view.View
+import android.widget.Toast
 import com.android.launcher3.CellLayout
 import com.android.launcher3.Launcher
+import com.android.launcher3.LauncherSettings.Favorites.CONTAINER_DESKTOP
+import com.android.launcher3.R
 import com.android.launcher3.model.data.ItemInfo
 import com.android.launcher3.model.data.LauncherAppWidgetInfo
 import com.android.launcher3.model.data.WidgetStackInfo
+import kotlin.math.abs
 
 /** Model and view changes for widget stacks: creating, extending, reordering and dissolving. */
 object WidgetStackActions {
@@ -34,11 +38,83 @@ object WidgetStackActions {
      * workspace.
      */
     @JvmStatic
-    fun stackWidgets(launcher: Launcher, target: View, dragged: LauncherAppWidgetInfo) {
+    fun stackWidgets(launcher: Launcher, target: View, dragged: LauncherAppWidgetInfo): View =
         when (val info = target.tag) {
-            is WidgetStackInfo -> addToStack(launcher, target as WidgetStackView, info, dragged)
+            is WidgetStackInfo -> {
+                addToStack(launcher, target as WidgetStackView, info, dragged)
+                target
+            }
             is LauncherAppWidgetInfo -> createStack(launcher, target, info, dragged)
+            else -> target
         }
+
+    /** Moves every widget of [source] into the widget or stack under [target]. */
+    @JvmStatic
+    fun mergeStack(launcher: Launcher, target: View, source: WidgetStackInfo) {
+        var current = target
+        source.getWidgets().toList().forEach { widget ->
+            source.remove(widget)
+            current = stackWidgets(launcher, current, widget)
+        }
+        launcher.modelWriter.deleteItemFromDatabase(source, "widget stack merged into another")
+    }
+
+    /**
+     * Moves [widget] out of the stack into free space on the home screen, nearest page first.
+     * Returns false, leaving the stack as it is, if there is no room.
+     */
+    @JvmStatic
+    fun takeOut(
+        launcher: Launcher,
+        stackView: WidgetStackView,
+        widget: LauncherAppWidgetInfo,
+    ): Boolean {
+        val workspace = launcher.workspace
+        val cell = IntArray(2)
+        val screenId =
+            (0 until workspace.pageCount)
+                .sortedBy { abs(it - workspace.currentPage) }
+                .firstNotNullOfOrNull { page ->
+                    val layout = workspace.getPageAt(page) as? CellLayout
+                    val id = layout?.let { workspace.getCellLayoutId(it) } ?: -1
+                    id.takeIf {
+                        it >= 0 && layout!!.findCellForSpan(cell, widget.spanX, widget.spanY)
+                    }
+                }
+        if (screenId == null) {
+            Toast.makeText(launcher, R.string.widget_stack_no_room, Toast.LENGTH_SHORT).show()
+            return false
+        }
+
+        widget.rank = 0
+        launcher.modelWriter.modifyItemInDatabase(
+            widget,
+            CONTAINER_DESKTOP,
+            screenId,
+            cell[0],
+            cell[1],
+            widget.spanX,
+            widget.spanY,
+        )
+        // Drops the member view first, so that the widget only ever has one host view.
+        onMemberRemoved(launcher, stackView, widget)
+        bindWidget(launcher, widget)
+        return true
+    }
+
+    /** Places all widgets of the stack on the home screen, as far as there is room. */
+    @JvmStatic
+    fun unstack(launcher: Launcher, stackView: WidgetStackView) {
+        val stack = stackView.stackInfo ?: return
+        // The last remaining widget takes over the stack's place when the stack dissolves.
+        for (widget in stack.getWidgets().drop(1).toList()) {
+            if (!takeOut(launcher, stackView, widget)) return
+        }
+    }
+
+    private fun bindWidget(launcher: Launcher, widget: LauncherAppWidgetInfo) {
+        val view = launcher.itemInflater.inflateItem(widget) ?: return
+        launcher.bindInflatedItems(listOf(Pair.create<ItemInfo, View>(widget, view)), null)
     }
 
     private fun createStack(
@@ -46,7 +122,7 @@ object WidgetStackActions {
         target: View,
         targetInfo: LauncherAppWidgetInfo,
         dragged: LauncherAppWidgetInfo,
-    ) {
+    ): View {
         val writer = launcher.modelWriter
         val stack =
             WidgetStackInfo().apply {
@@ -76,6 +152,7 @@ object WidgetStackActions {
         // Show the widget that was just added.
         view.setCurrentIndex(stack.getWidgets().indexOf(dragged))
         launcher.workspace.addInScreenFromBind(view, stack)
+        return view
     }
 
     private fun addToStack(
@@ -144,7 +221,6 @@ object WidgetStackActions {
             stack.spanY,
         )
         writer.deleteItemFromDatabase(stack, "widget stack dissolved")
-        val view = launcher.itemInflater.inflateItem(remaining) ?: return
-        launcher.bindInflatedItems(listOf(Pair.create<ItemInfo, View>(remaining, view)), null)
+        bindWidget(launcher, remaining)
     }
 }

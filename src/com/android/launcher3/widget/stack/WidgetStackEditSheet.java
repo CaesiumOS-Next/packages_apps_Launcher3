@@ -140,6 +140,11 @@ public final class WidgetStackEditSheet {
         TextView up = button(launcher, "▲", R.string.widget_stack_move_up, index > 0);
         TextView down = button(launcher, "▼", R.string.widget_stack_move_down,
                 index < widgets.size() - 1);
+        TextView takeOut = button(launcher, "\u2197", R.string.widget_stack_take_out, true);
+        takeOut.setOnClickListener(v -> {
+            WidgetStackActions.takeOut(launcher, stackView, widget);
+            rebuild.run();
+        });
         ImageView remove = new ImageView(launcher);
         remove.setImageResource(R.drawable.ic_remove_no_shadow);
         remove.setContentDescription(launcher.getString(R.string.widget_stack_remove_widget));
@@ -161,6 +166,7 @@ public final class WidgetStackEditSheet {
         });
         row.addView(up);
         row.addView(down);
+        row.addView(takeOut);
         row.addView(remove, new LinearLayout.LayoutParams((int) dp(launcher, 48),
                 (int) dp(launcher, 48)));
         row.setMinimumHeight((int) dp(launcher, 52));

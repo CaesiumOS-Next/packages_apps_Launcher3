@@ -18,6 +18,10 @@
     <string name="widget_stack_edit_label">Edit Stack</string>
     <!-- Home screen popup item that removes a whole widget stack -->
     <string name="widget_stack_remove_label">Remove Stack</string>
+    <!-- Home screen popup item that places the stacked widgets separately -->
+    <string name="widget_stack_unstack_label">Unstack</string>
+    <string name="widget_stack_take_out">Move out of stack</string>
+    <string name="widget_stack_no_room">No room on the home screen</string>
     <!-- Title of the widget stack editor -->
     <string name="widget_stack_edit_title">Edit Stack</string>
     <string name="widget_stack_done">Done</string>

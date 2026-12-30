@@ -23,6 +23,7 @@ import android.appwidget.AppWidgetHostView
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Rect
 import android.view.MotionEvent
@@ -30,6 +31,7 @@ import android.view.VelocityTracker
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import com.android.launcher3.Launcher
 import com.android.launcher3.LauncherState
@@ -40,13 +42,14 @@ import com.android.launcher3.model.data.WidgetStackInfo
 import com.android.launcher3.popup.Poppable
 import com.android.launcher3.popup.PoppableType
 import com.android.launcher3.widget.LauncherAppWidgetHostView
+import com.android.launcher3.widget.RoundedCornerEnforcement
 import com.android.launcher3.widget.util.WidgetSizeHandler.Companion.updateSizeRanges
 import kotlin.math.abs
 
 /**
  * Home screen view for a [WidgetStackInfo]. It shows one member widget at a time; swiping
- * vertically moves to the next or previous widget, like a widget stack on iOS. A column of dots on
- * the right edge shows the position in the stack.
+ * vertically moves to the next or previous widget, like a widget stack on iOS. While swiping, a
+ * vertical pill on the right edge shows the position in the stack, then fades out.
  */
 class WidgetStackView(context: Context) :
     FrameLayout(context), DraggableView, Poppable {
@@ -72,6 +75,12 @@ class WidgetStackView(context: Context) :
     private var velocityTracker: VelocityTracker? = null
 
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var indicatorAlpha = 0f
+    private var indicatorAnimator: ValueAnimator? = null
+    private val hideIndicator = Runnable { fadeIndicator(0f, 350) }
+
+    /** Set when the shown widget scrolls vertically itself, so it keeps the current gesture. */
+    private var childScrolls = false
 
     private class Page(val info: LauncherAppWidgetInfo, val view: View)
 
@@ -80,6 +89,14 @@ class WidgetStackView(context: Context) :
         clipToPadding = true
         isFocusable = true
         setWillNotDraw(false)
+        val radius = RoundedCornerEnforcement.computeEnforcedRadius(context)
+        outlineProvider =
+            object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, radius)
+                }
+            }
+        clipToOutline = true
     }
 
     val stackInfo: WidgetStackInfo?
@@ -136,6 +153,16 @@ class WidgetStackView(context: Context) :
         return view
     }
 
+    /** Recreates the view of one member, after its pending or restored state changed. */
+    fun reloadWidget(widget: LauncherAppWidgetInfo) {
+        val shown = currentIndex
+        if (!pages.removeAll { it.info === widget }) return
+        refresh()
+        currentIndex = shown.coerceIn(0, maxOf(pages.size - 1, 0))
+        resetPages()
+        invalidate()
+    }
+
     /** Returns the view of the member widget with the given app widget id, if any. */
     fun findWidgetView(appWidgetId: Int): LauncherAppWidgetHostView? =
         pages
@@ -150,6 +177,8 @@ class WidgetStackView(context: Context) :
         settleAnimator?.cancel()
         currentIndex = index.coerceIn(0, maxOf(pages.size - 1, 0))
         resetPages()
+        fadeIndicator(1f, 120)
+        scheduleIndicatorHide()
         invalidate()
     }
 
@@ -196,7 +225,9 @@ class WidgetStackView(context: Context) :
                 downX = ev.x
                 downY = ev.y
                 swiping = false
-                settleAnimator?.cancel()
+                childScrolls = false
+                // Finish a running page change rather than freezing it half way.
+                settleAnimator?.takeIf { it.isRunning }?.end()
                 // Vertical swipes belong to the stack, not to the all apps / notification
                 // gestures. Horizontal ones are given back to the workspace as soon as they start.
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -204,7 +235,10 @@ class WidgetStackView(context: Context) :
             MotionEvent.ACTION_MOVE -> {
                 val dx = ev.x - downX
                 val dy = ev.y - downY
-                if (abs(dy) > touchSlop && abs(dy) > abs(dx)) {
+                if (!childScrolls && abs(dy) > touchSlop && abs(dy) > abs(dx)) {
+                    val shown = pages.getOrNull(currentIndex)?.view
+                    childScrolls = shown != null && canScroll(shown, if (dy < 0) 1 else -1)
+                    if (childScrolls) return false
                     startSwipe(ev)
                     return true
                 } else if (abs(dx) > touchSlop && abs(dx) >= abs(dy)) {
@@ -215,8 +249,16 @@ class WidgetStackView(context: Context) :
         return false
     }
 
+    private fun canScroll(view: View, direction: Int): Boolean =
+        view.visibility == VISIBLE &&
+            (view.canScrollVertically(direction) ||
+                (view is ViewGroup &&
+                    (0 until view.childCount).any { canScroll(view.getChildAt(it), direction) }))
+
     private fun startSwipe(ev: MotionEvent) {
         swiping = true
+        removeCallbacks(hideIndicator)
+        fadeIndicator(1f, 120)
         downY = ev.y
         velocityTracker?.recycle()
         velocityTracker = VelocityTracker.obtain()
@@ -291,6 +333,7 @@ class WidgetStackView(context: Context) :
                             if (canceled) return
                             if (goesOn && target >= 0) currentIndex = target
                             resetPages()
+                            scheduleIndicatorHide()
                             invalidate()
                         }
                     }
@@ -300,29 +343,62 @@ class WidgetStackView(context: Context) :
     }
 
     // ---------------------------------------------------------------------------------------
-    // Page dots
+    // Page indicator
     // ---------------------------------------------------------------------------------------
 
     override fun dispatchDraw(canvas: Canvas) {
         super.dispatchDraw(canvas)
         val n = pages.size
-        if (n < 2) return
-        val radius = 2.5f * density
-        val gap = 9f * density
-        val cx = width - 9f * density
-        val totalHeight = (n - 1) * gap
-        val startY = (height - totalHeight) / 2f
-        // Dots follow the swipe progress so that the highlight slides between them.
+        if (n < 2 || indicatorAlpha <= 0f) return
+        val dot = 4f * density
+        val active = 10f * density
+        val gap = 4f * density
+        val pad = 3f * density
+        val right = width - 6f * density
+        val left = right - dot
+        // The long segment follows the swipe, sliding from one position to the next.
         val progress = if (height > 0) -offset / height else 0f
         val shownPosition = currentIndex + progress
-        for (i in 0 until n) {
-            var distance = abs(i - shownPosition)
-            distance = minOf(distance, n - distance)
-            val strength = (1f - distance).coerceIn(0f, 1f)
-            dotPaint.color = Color.argb((110 + 145 * strength).toInt(), 255, 255, 255)
-            dotPaint.setShadowLayer(2f * density, 0f, 0f, Color.argb(90, 0, 0, 0))
-            canvas.drawCircle(cx, startY + i * gap, radius, dotPaint)
+        val strengths =
+            FloatArray(n) { i ->
+                var distance = abs(i - shownPosition)
+                distance = minOf(distance, n - distance)
+                (1f - distance).coerceIn(0f, 1f)
+            }
+        val total = n * dot + (active - dot) * strengths.sum() + (n - 1) * gap
+        var top = (height - total) / 2f
+
+        dotPaint.color = Color.argb((90 * indicatorAlpha).toInt(), 0, 0, 0)
+        val trackRadius = dot / 2f + pad
+        canvas.drawRoundRect(
+            left - pad, top - pad, right + pad, top + total + pad,
+            trackRadius, trackRadius, dotPaint,
+        )
+        for (strength in strengths) {
+            val length = dot + (active - dot) * strength
+            dotPaint.color =
+                Color.argb(((120 + 135 * strength) * indicatorAlpha).toInt(), 255, 255, 255)
+            canvas.drawRoundRect(left, top, right, top + length, dot / 2f, dot / 2f, dotPaint)
+            top += length + gap
         }
+    }
+
+    private fun fadeIndicator(target: Float, millis: Long) {
+        indicatorAnimator?.cancel()
+        indicatorAnimator =
+            ValueAnimator.ofFloat(indicatorAlpha, target).apply {
+                duration = millis
+                addUpdateListener {
+                    indicatorAlpha = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+    }
+
+    private fun scheduleIndicatorHide() {
+        removeCallbacks(hideIndicator)
+        postDelayed(hideIndicator, 900)
     }
 
     // ---------------------------------------------------------------------------------------
@@ -339,6 +415,9 @@ class WidgetStackView(context: Context) :
 
     override fun onDetachedFromWindow() {
         settleAnimator?.cancel()
+        indicatorAnimator?.cancel()
+        removeCallbacks(hideIndicator)
+        indicatorAlpha = 0f
         super.onDetachedFromWindow()
     }
 }

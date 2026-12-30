@@ -1411,6 +1411,23 @@ public class Launcher extends StatefulActivity<LauncherState>
             launcherInfo.sourceContainer =
                     ((PendingRequestArgs) itemInfo).getWidgetSourceContainer();
         }
+        // A widget dropped onto one of the same size was given that widget's cell: stack them.
+        View stackTarget = itemInfo.container == LauncherSettings.Favorites.CONTAINER_DESKTOP
+                && !launcherInfo.isCustomWidget()
+                ? mWorkspace.findWidgetStackTargetAt(presenterPos.screenId, presenterPos.cellX,
+                        presenterPos.cellY, launcherInfo.spanX, launcherInfo.spanY)
+                : null;
+        if (stackTarget != null) {
+            getModelWriter().addItemToDatabase(launcherInfo,
+                    itemInfo.container, presenterPos.screenId,
+                    presenterPos.cellX, presenterPos.cellY);
+            com.android.launcher3.widget.stack.WidgetStackActions
+                    .stackWidgets(this, stackTarget, launcherInfo);
+            if (mWidgetVisibilityTracker != null) {
+                mWidgetVisibilityTracker.onWidgetAdded();
+            }
+            return;
+        }
         getModelWriter().addItemToDatabase(launcherInfo,
                 itemInfo.container, presenterPos.screenId, presenterPos.cellX, presenterPos.cellY);
 
@@ -1439,6 +1456,8 @@ public class Launcher extends StatefulActivity<LauncherState>
             LauncherAppWidgetHostView launcherHostView,
             LauncherAppWidgetInfo launcherInfo,
             CellPos presenterPos) {
+        // A widget inside a stack takes the stack's size and cannot be resized on its own.
+        if (launcherInfo.container >= 0) return;
         CellLayout cellLayout = getCellLayout(launcherInfo.container, presenterPos.screenId);
         // We should wait until launcher is not animating to show resize frame so that
         // {@link View#hasIdentityMatrix()} returns true (no scale effect) from CellLayout and

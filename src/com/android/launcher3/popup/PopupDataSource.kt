@@ -48,6 +48,7 @@ import com.android.launcher3.util.PendingRequestArgs
 import com.android.launcher3.views.ActivityContext
 import com.android.launcher3.widget.LauncherAppWidgetHostView
 import com.android.launcher3.widget.LauncherAppWidgetProviderInfo
+import com.android.launcher3.widget.stack.WidgetStackActions
 import com.android.launcher3.widget.stack.WidgetStackEditSheet
 import com.android.launcher3.widget.stack.WidgetStackView
 import javax.inject.Inject
@@ -98,6 +99,21 @@ object PopupDataSource : PopupDataMapper {
             }
         }
 
+    // Popup data for putting the widgets of a stack back on the home screen.
+    private val unstackWidgetsDataSource =
+        PopupData(
+            iconResId = R.drawable.ic_widget_stack,
+            labelResId = R.string.widget_stack_unstack_label,
+            category = PopupCategory.SYSTEM_SHORTCUT_FIXED,
+            type = "unstack_widgets",
+        ) { activityContext: ActivityContext, _: ItemInfo, view: View ->
+            AbstractFloatingView.closeAllOpenViews(activityContext)
+            val launcher = activityContext as? Launcher
+            if (launcher != null && view is WidgetStackView) {
+                WidgetStackActions.unstack(launcher, view)
+            }
+        }
+
     // Popup data for removing a whole widget stack.
     private val removeWidgetStackDataSource =
         PopupData(
@@ -110,7 +126,11 @@ object PopupDataSource : PopupDataMapper {
 
     override fun getPopupDataByItemInfo(itemInfo: ItemInfo): List<PopupData>? {
         if (itemInfo.itemType == ITEM_TYPE_WIDGET_STACK) {
-            return listOf(editWidgetStackDataSource, removeWidgetStackDataSource)
+            return listOf(
+                editWidgetStackDataSource,
+                unstackWidgetsDataSource,
+                removeWidgetStackDataSource,
+            )
         }
         if (itemInfo.itemType == ITEM_TYPE_FOLDER && itemInfo.container == CONTAINER_DESKTOP) {
             return listOf(resizeFolderDataSource, removeDataSource)

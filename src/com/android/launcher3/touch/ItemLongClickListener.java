@@ -181,7 +181,8 @@ public class ItemLongClickListener {
                     ? launcher.getPopupControllerForAppIcons()
                     : launcher.getPopupControllerForHomeScreenItems();
         } else if (host instanceof FolderIcon || host instanceof AppPairIcon
-                || host instanceof LauncherAppWidgetHostView) {
+                || host instanceof LauncherAppWidgetHostView
+                || host instanceof com.android.launcher3.widget.stack.WidgetStackView) {
             popupController = launcher.getPopupControllerForHomeScreenItems();
         }
 

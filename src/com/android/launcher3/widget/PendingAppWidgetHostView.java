@@ -246,6 +246,13 @@ public class PendingAppWidgetHostView extends LauncherAppWidgetHostView
             return;
         }
         if (activityContext instanceof Launcher launcher) {
+            // A stack member is replaced inside its stack; removing and rebinding it like a
+            // workspace widget would take it out of the stack.
+            if (info.container >= 0 && launcher.getWorkspace().getViewByItemId(info.container)
+                    instanceof com.android.launcher3.widget.stack.WidgetStackView stack) {
+                stack.reloadWidget(info);
+                return;
+            }
             Drawable snapshot = captureSnapshotOfCurrentView();
             launcher.getActivityComponent().getItemDeleteHandler().removeItem(
                     info,

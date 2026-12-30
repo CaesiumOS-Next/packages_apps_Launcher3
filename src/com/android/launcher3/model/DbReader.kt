@@ -37,6 +37,7 @@ import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_APP_GROUP
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT
 import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_FOLDER
+import com.android.launcher3.LauncherSettings.Favorites.ITEM_TYPE_WIDGET_STACK
 import com.android.launcher3.LauncherSettings.Favorites.SCREEN
 import com.android.launcher3.LauncherSettings.Favorites.SPANX
 import com.android.launcher3.LauncherSettings.Favorites.SPANY
@@ -184,6 +185,16 @@ class DbReader(val mDb: SQLiteDatabase, val mTableName: String, val mContext: Co
                         // Ensure that the folder has at least 2 items.
                         check(getFolderItemsCount(entry) > 1) { "Folder has too few items" }
 
+                    ITEM_TYPE_WIDGET_STACK -> {
+                        check(getWidgetStackItemsCount(entry) > 0) { "Widget stack is empty" }
+                        // Like a widget, a stack may shrink to fit a smaller grid.
+                        entry.resizeParams =
+                            ResizeParams(
+                                minSpanX = minOf(2, entry.spanX),
+                                minSpanY = minOf(2, entry.spanY),
+                            )
+                    }
+
                     ITEM_TYPE_APP_GROUP -> {
                         // Ensure that the app group has a supported number of items.
                         check(AppPairInfo.hasValidItemCount(getFolderItemsCount(entry))) {
@@ -206,6 +217,23 @@ class DbReader(val mDb: SQLiteDatabase, val mTableName: String, val mContext: Co
         GridSizeMigrationDBController.removeEntryFromDb(mDb, mTableName, entriesToRemove)
         c.close()
         return workspaceEntries
+    }
+
+    /** Records the member widgets of a stack, so that they migrate together with it. */
+    private fun getWidgetStackItemsCount(entry: DbEntry): Int {
+        var total = 0
+        queryWorkspace(
+                arrayOf(_ID, APPWIDGET_PROVIDER, APPWIDGET_ID),
+                "$CONTAINER = ${entry.id}",
+            )
+            .use { c ->
+                while (c.moveToNext()) {
+                    total++
+                    val key = "${c.getString(1)}/${c.getInt(2)}"
+                    entry.mFolderItems.getOrPut(key, ::HashSet).add(c.getInt(0))
+                }
+            }
+        return total
     }
 
     private fun getFolderItemsCount(entry: DbEntry): Int {

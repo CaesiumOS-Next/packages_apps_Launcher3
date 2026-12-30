@@ -77,6 +77,7 @@ import android.graphics.Point;
 import android.graphics.PointF;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Parcelable;
@@ -175,6 +176,7 @@ import com.android.launcher3.util.WallpaperOffsetInterpolator;
 import com.android.launcher3.widget.LauncherAppWidgetHostView;
 import com.android.launcher3.widget.PendingAddShortcutInfo;
 import com.android.launcher3.widget.PendingAddWidgetInfo;
+import com.android.launcher3.widget.RoundedCornerEnforcement;
 import com.android.launcher3.widget.stack.WidgetStackActions;
 import com.android.launcher3.widget.stack.WidgetStackView;
 import com.android.launcher3.widget.util.WidgetSizeHandler;
@@ -317,6 +319,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
     private boolean mAddToWidgetStackOnDrop = false;
     // The widget or widget stack that the dragged widget hovers over.
     private View mWidgetStackHoverView = null;
+    // Rounded border drawn around the hovered stack target.
+    private Drawable mWidgetStackHighlight = null;
 
     private boolean mIsDownOverHorizontalScrollContent;
 
@@ -2169,6 +2173,12 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             // We want the point to be mapped to the dragTarget.
             mapPointFromDropLayout(dropTargetLayout, mDragViewVisualCenter);
 
+            // Stacking onto a widget needs no free cells, even on a full page.
+            if (mAddToWidgetStackOnDrop && findWidgetStackTarget(
+                    d.dragInfo, dropTargetLayout, mDragViewVisualCenter) != null) {
+                return true;
+            }
+
             int spanX;
             int spanY;
             if (mDragInfo != null) {
@@ -2950,36 +2960,74 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
 
     private void cleanupWidgetStackHover() {
         if (mWidgetStackHoverView != null) {
-            mWidgetStackHoverView.animate().scaleX(1f).scaleY(1f).setDuration(150).start();
+            mWidgetStackHoverView.getOverlay().remove(mWidgetStackHighlight);
             mWidgetStackHoverView = null;
+            mWidgetStackHighlight = null;
         }
+    }
+
+    private void showWidgetStackHighlight(View target) {
+        float density = getResources().getDisplayMetrics().density;
+        GradientDrawable border = new GradientDrawable();
+        border.setCornerRadius(
+                RoundedCornerEnforcement.computeEnforcedRadius(getContext()));
+        border.setStroke(Math.round(3 * density),
+                getContext().getColor(R.color.materialColorPrimary));
+        border.setBounds(0, 0, target.getWidth(), target.getHeight());
+        target.getOverlay().add(border);
+        mWidgetStackHoverView = target;
+        mWidgetStackHighlight = border;
+    }
+
+    /** Whether this item can be dropped onto a widget (stack) to stack with it. */
+    private static boolean canBeStacked(ItemInfo info) {
+        if (info instanceof LauncherAppWidgetInfo widget) return !widget.isCustomWidget();
+        if (info instanceof WidgetStackInfo) return true;
+        // A widget dragged in from the widget picker.
+        return info instanceof PendingAddWidgetInfo
+                && info.itemType == LauncherSettings.Favorites.ITEM_TYPE_APPWIDGET;
+    }
+
+    private static boolean isWidgetStackTarget(View v) {
+        if (v instanceof WidgetStackView) return v.getTag() instanceof ItemInfo;
+        return v instanceof LauncherAppWidgetHostView
+                && v.getTag() instanceof LauncherAppWidgetInfo widget
+                && !widget.isCustomWidget();
+    }
+
+    /** Returns the widget or stack of exactly this size placed at this cell, or null. */
+    @Nullable
+    public View findWidgetStackTargetAt(int screenId, int cellX, int cellY, int spanX,
+            int spanY) {
+        CellLayout layout = getScreenWithId(screenId);
+        View v = layout == null ? null : layout.getChildAt(cellX, cellY);
+        if (v == null || !isWidgetStackTarget(v)) return null;
+        ItemInfo target = (ItemInfo) v.getTag();
+        return target.cellX == cellX && target.cellY == cellY
+                && target.spanX == spanX && target.spanY == spanY ? v : null;
     }
 
     /**
      * Returns the widget or widget stack in {@param layout} that a dragged widget at
      * {@param center} (in layout coordinates) would be stacked onto, or null. Both must have the
-     * same size and the center of the dragged widget has to be near the middle of the target.
+     * same size and the center of the dragged widget has to be over the target's cells. The cells
+     * are the committed ones, so a target that is animating out of the way does not escape.
      */
     private View findWidgetStackTarget(ItemInfo dragInfo, CellLayout layout, float[] center) {
-        if (!(dragInfo instanceof LauncherAppWidgetInfo dragged) || dragged.isCustomWidget()
-                || layout == null || mLauncher.isHotseatLayout(layout)) {
+        if (!canBeStacked(dragInfo) || layout == null || mLauncher.isHotseatLayout(layout)) {
             return null;
         }
         ShortcutAndWidgetContainer container = layout.getShortcutsAndWidgets();
-        float x = center[0] - container.getLeft();
-        float y = center[1] - container.getTop();
-        View dragged0 = mDragInfo == null ? null : mDragInfo.cell;
+        View self = mDragInfo == null ? null : mDragInfo.cell;
+        Rect cells = new Rect();
         for (int i = 0; i < container.getChildCount(); i++) {
             View v = container.getChildAt(i);
-            if (v == dragged0 || !(v.getTag() instanceof ItemInfo target)) continue;
-            boolean isWidget = v instanceof LauncherAppWidgetHostView
-                    && target instanceof LauncherAppWidgetInfo w && !w.isCustomWidget();
-            if (!isWidget && !(v instanceof WidgetStackView)) continue;
+            if (v == self || !isWidgetStackTarget(v)) continue;
+            ItemInfo target = (ItemInfo) v.getTag();
             if (target.spanX != dragInfo.spanX || target.spanY != dragInfo.spanY) continue;
-            float cx = (v.getLeft() + v.getRight()) / 2f;
-            float cy = (v.getTop() + v.getBottom()) / 2f;
-            if (Math.abs(x - cx) <= v.getWidth() * 0.3f
-                    && Math.abs(y - cy) <= v.getHeight() * 0.3f) {
+            CellLayoutLayoutParams lp = (CellLayoutLayoutParams) v.getLayoutParams();
+            layout.cellToRect(lp.getCellX(), lp.getCellY(), lp.cellHSpan, lp.cellVSpan, cells);
+            if (cells.contains((int) center[0], (int) center[1])) {
                 return v;
             }
         }
@@ -2994,8 +3042,8 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             }
             if (mWidgetStackHoverView != target) {
                 cleanupWidgetStackHover();
-                mWidgetStackHoverView = target;
-                target.animate().scaleX(1.05f).scaleY(1.05f).setDuration(150).start();
+                showWidgetStackHighlight(target);
+                mDragTargetLayout.clearDragOutlines();
             }
         } else if (mDragMode == DRAG_MODE_ADD_TO_WIDGET_STACK) {
             setDragMode(DRAG_MODE_NONE);
@@ -3007,7 +3055,7 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         boolean wanted = mAddToWidgetStackOnDrop;
         mAddToWidgetStackOnDrop = false;
         cleanupWidgetStackHover();
-        if (!wanted || !(cell.getTag() instanceof LauncherAppWidgetInfo dragged)) return false;
+        if (!wanted || !(cell.getTag() instanceof ItemInfo dragged)) return false;
         View target = findWidgetStackTarget(dragged, layout, mDragViewVisualCenter);
         if (target == null) return false;
 
@@ -3018,7 +3066,11 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
             d.dragView.detachContentView(false);
         }
         d.deferDragViewCleanupPostAnimation = false;
-        WidgetStackActions.stackWidgets(mLauncher, target, dragged);
+        if (dragged instanceof WidgetStackInfo stack) {
+            WidgetStackActions.mergeStack(mLauncher, target, stack);
+        } else if (dragged instanceof LauncherAppWidgetInfo widget) {
+            WidgetStackActions.stackWidgets(mLauncher, target, widget);
+        }
         return true;
     }
 
@@ -3124,14 +3176,19 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
                     mDragViewVisualCenter[0], mDragViewVisualCenter[1], mTargetCell);
 
             manageWidgetStackFeedback(d);
-            manageFolderFeedback(targetCellDistance, d);
 
-            boolean nearestDropOccupied = mDragTargetLayout.isNearestDropLocationOccupied((int)
-                            mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1], item.spanX,
-                    item.spanY, child, mTargetCell);
+            // While over a stack target nothing may be pushed out of the way.
+            boolean nearestDropOccupied = true;
+            if (mDragMode != DRAG_MODE_ADD_TO_WIDGET_STACK) {
+                manageFolderFeedback(targetCellDistance, d);
 
-            manageReorderOnDragOver(d, targetCellDistance, nearestDropOccupied, minSpanX, minSpanY,
-                    reorderX, reorderY);
+                nearestDropOccupied = mDragTargetLayout.isNearestDropLocationOccupied((int)
+                                mDragViewVisualCenter[0], (int) mDragViewVisualCenter[1],
+                        item.spanX, item.spanY, child, mTargetCell);
+
+                manageReorderOnDragOver(d, targetCellDistance, nearestDropOccupied, minSpanX,
+                        minSpanY, reorderX, reorderY);
+            }
 
             if (mDragMode == DRAG_MODE_CREATE_FOLDER || mDragMode == DRAG_MODE_ADD_TO_FOLDER
                     || mDragMode == DRAG_MODE_ADD_TO_WIDGET_STACK || !nearestDropOccupied) {
@@ -3488,8 +3545,21 @@ public class Workspace<T extends View & PageIndicator> extends PagedView<T>
         if (info instanceof PendingAddItemInfo) {
             final PendingAddItemInfo pendingInfo = (PendingAddItemInfo) info;
 
+            View stackTarget = mAddToWidgetStackOnDrop && container == CONTAINER_DESKTOP
+                    ? findWidgetStackTarget(pendingInfo, cellLayout, mDragViewVisualCenter)
+                    : null;
+            mAddToWidgetStackOnDrop = false;
+
             boolean findNearestVacantCell = true;
-            if (pendingInfo.itemType == LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT) {
+            if (stackTarget != null) {
+                // Add at the target's cell; Launcher stacks the widget once it is bound.
+                CellLayoutLayoutParams lp =
+                        (CellLayoutLayoutParams) stackTarget.getLayoutParams();
+                mTargetCell[0] = lp.getCellX();
+                mTargetCell[1] = lp.getCellY();
+                findNearestVacantCell = false;
+            } else if (pendingInfo.itemType
+                    == LauncherSettings.Favorites.ITEM_TYPE_DEEP_SHORTCUT) {
                 mTargetCell = findNearestArea(touchXY[0], touchXY[1], spanX, spanY,
                         cellLayout, mTargetCell);
                 float distance = cellLayout.getDistanceFromWorkspaceCellVisualCenter(
