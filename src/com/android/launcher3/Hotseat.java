@@ -28,6 +28,7 @@ import static com.android.launcher3.util.MultiTranslateDelegate.INDEX_BUBBLE_ADJ
 import android.animation.AnimatorSet;
 import android.animation.ObjectAnimator;
 import android.animation.ValueAnimator;
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Rect;
 import android.util.AttributeSet;
@@ -48,6 +49,7 @@ import com.android.launcher3.dragndrop.SystemDragItemInfo;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUtilsKt;
 import com.android.launcher3.model.data.ItemInfo;
 import com.android.launcher3.model.data.LauncherAppWidgetInfo;
+import com.android.launcher3.qsb.FinderPillView;
 import com.android.launcher3.util.HorizontalInsettableView;
 import com.android.launcher3.util.LauncherBindableItemsContainer.ItemOperator;
 import com.android.launcher3.util.MultiPropertyFactory;
@@ -106,6 +108,13 @@ public class Hotseat extends CellLayout implements Insettable {
 
     private final View mQsb;
 
+    // The search bar view is created once, so a style change rebuilds the activity.
+    private final LauncherPrefChangeListener mSearchStyleListener = key -> post(() -> {
+        if (ActivityContext.lookupContext(getContext()) instanceof Activity activity) {
+            activity.recreate();
+        }
+    });
+
     public Hotseat(Context context) {
         this(context, null);
     }
@@ -116,7 +125,10 @@ public class Hotseat extends CellLayout implements Insettable {
 
     public Hotseat(Context context, AttributeSet attrs, int defStyle) {
         super(context, attrs, defStyle);
-        mQsb = LauncherComponentProvider.get(context).getQsbWidgetFactory().createView(this);
+        mQsb = LauncherPrefs.SEARCH_BAR_STYLE_FINDER.equals(
+                        LauncherPrefs.get(context).get(LauncherPrefs.SEARCH_BAR_STYLE))
+                ? new FinderPillView(context)
+                : LauncherComponentProvider.get(context).getQsbWidgetFactory().createView(this);
 
         addView(mQsb);
         mIconsAlphaChannels = new MultiValueAlpha(getShortcutsAndWidgets(),
@@ -130,6 +142,20 @@ public class Hotseat extends CellLayout implements Insettable {
                 VIEW_TRANSLATE_X, ICONS_TRANSLATION_X_CHANNELS_COUNT, Float::sum);
         mQsbAlphaChannels = new MultiValueAlpha(mQsb, ALPHA_CHANNEL_CHANNELS_COUNT);
         mQsbAlphaChannels.setUpdateVisibility(true);
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        LauncherPrefs.get(getContext())
+                .addListener(mSearchStyleListener, LauncherPrefs.SEARCH_BAR_STYLE);
+    }
+
+    @Override
+    protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        LauncherPrefs.get(getContext())
+                .removeListener(mSearchStyleListener, LauncherPrefs.SEARCH_BAR_STYLE);
     }
 
     /** Provides translation X for hotseat icons for the channel. */

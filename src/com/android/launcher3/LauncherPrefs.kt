@@ -351,8 +351,11 @@ constructor(@ApplicationContext private val encryptedContext: Context) {
         @JvmField
         val WORKSPACE_ITEMS_LABEL_HIDDEN = backedUpItem("pref_workspace_items_label_hidden", false)
 
-        const val KEY_SHOW_QSB_ON_HOMESCREEN: String = "pref_show_qsb_on_homescreen"
+        const val KEY_SHOW_QSB_ON_HOMESCREEN: String = "pref_show_search_bar"
         @JvmField val SHOW_QSB_ON_HOMESCREEN = backedUpItem(KEY_SHOW_QSB_ON_HOMESCREEN, true)
+
+        const val SEARCH_BAR_STYLE_FINDER: String = "finder"
+        @JvmField val SEARCH_BAR_STYLE = backedUpItem("pref_search_bar_style", "pixel")
 
         @JvmField
         val EXPANDED_POPUP_MENU_SECTION =

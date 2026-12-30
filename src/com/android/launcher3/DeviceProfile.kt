@@ -351,7 +351,8 @@ data class DeviceProfile(
             val sideSpacing =
                 ((deviceProperties.availableWidthPx -
                     (hotseatProfile.qsbWidth + iconExtraSpacePx)) / 2)
-            hotseatBarPadding[sideSpacing, 0, sideSpacing] = hotseatBarBottomPadding
+            hotseatBarPadding[sideSpacing, finderPillTopPadding, sideSpacing] =
+                hotseatBarBottomPadding
         } else {
             // We want the edges of the hotseat to line up with the edges of the workspace, but the
             // icons in the hotseat are a different size, and so don't line up perfectly. To account
@@ -365,7 +366,7 @@ data class DeviceProfile(
                     workspaceProfile.workspacePadding.left +
                     workspaceProfile.cellLayoutPaddingPx.left +
                     deviceProperties.insets.left),
-                0,
+                finderPillTopPadding,
                 (hotseatAdjustment +
                     workspaceProfile.workspacePadding.right +
                     workspaceProfile.cellLayoutPaddingPx.right +
@@ -423,12 +424,20 @@ data class DeviceProfile(
                 additionalQsbSpace)
         }
 
+    /** Space above the hotseat icons that holds the Finder pill. */
+    private val finderPillTopPadding: Int
+        get() =
+            if (hotseatProfile.isFinderPill && !hotseatProfile.isQsbInline)
+                hotseatProfile.barSizePx - hotseatBarBottomPadding - hotseatProfile.cellHeightPx
+            else 0
+
     /** Returns the number of pixels the QSB is translated from the bottom of the screen. */
     val qsbOffsetY: Int
         get() = hotseatProfile.run {
             if (isQsbInline) {
                 (hotseatBarBottomPadding - ((qsbHeight - cellHeightPx) / 2))
-            } else if (deviceProperties.taskbarConfiguration.isTaskbarPresent) { // QSB on top
+            } else if (deviceProperties.taskbarConfiguration.isTaskbarPresent || isFinderPill) {
+                // QSB on top
                 (barSizePx - qsbHeight + qsbShadowHeight)
             } else {
                 barBottomSpacePx - qsbShadowHeight
@@ -439,7 +448,11 @@ data class DeviceProfile(
     private val hotseatBarBottomPadding: Int
         get() = hotseatProfile.run {
             // QSB on top or inline
-            if (deviceProperties.taskbarConfiguration.isTaskbarPresent || isQsbInline) {
+            if (
+                deviceProperties.taskbarConfiguration.isTaskbarPresent ||
+                    isQsbInline ||
+                    isFinderPill
+            ) {
                 (barBottomSpacePx - (abs((cellHeightPx - workspaceProfile.iconSizePx)) / 2))
             } else {
                 barSizePx - cellHeightPx
@@ -452,7 +465,10 @@ data class DeviceProfile(
      */
     val bubbleBarVerticalCenterForHome: Int
         get() = hotseatProfile.run {
-            if (shouldAlignBubbleBarWithHotseat()) {
+            if (isFinderPill && !isQsbInline && shouldAlignBubbleBarWithHotseat()) {
+                // Icons sit below the pill.
+                barBottomSpacePx + workspaceProfile.iconSizePx / 2
+            } else if (shouldAlignBubbleBarWithHotseat()) {
                 ((barSizePx -
                     (if (isQsbInline) 0 else qsbVisualHeight) -
                     qsbSpace -

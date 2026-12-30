@@ -17,7 +17,6 @@
 package com.android.launcher3.deviceprofile
 
 import android.content.res.Resources
-import com.android.launcher3.Flags
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.R
 import com.android.launcher3.deviceprofile.parser.DeviceTypedMap.INDEX_DEFAULT
@@ -54,6 +53,7 @@ data class HotseatProfileInitialValues(
     val qsbSpace: Int,
     val barSizePx: Int,
     val isQsbInline: Boolean,
+    val isFinderPill: Boolean = false,
 ) {
 
     companion object Factory {
@@ -88,6 +88,7 @@ data class HotseatProfileInitialValues(
             isVerticalBarLayout: Boolean,
             responsiveWorkspaceCellSpec: CalculatedCellSpec,
             showQsbInHotseat: Boolean,
+            isFinderPill: Boolean = false,
         ): HotseatProfileInitialValues {
 
             val isQsbInline: Boolean
@@ -96,7 +97,7 @@ data class HotseatProfileInitialValues(
             var qsbSpace: Int
             var minQsbMargin: Int
 
-            if (showQsbInHotseat || !Flags.enableFixedQsbAtBottom()) {
+            if (showQsbInHotseat) {
                 // For foldable (two panel), we inline the qsb if we have the screen open and we are
                 // in
                 // either Landscape or Portrait. This cal also be disabled in the device_profile.xml
@@ -110,9 +111,14 @@ data class HotseatProfileInitialValues(
                 val canQsbInline =
                     if (deviceProperties.isTwoPanels) twoPanelCanInline else tabletInlineQsb
 
-                qsbHeight = res.getDimensionPixelSize(R.dimen.qsb_widget_height)
+                qsbHeight =
+                    res.getDimensionPixelSize(
+                        if (isFinderPill) R.dimen.finder_pill_height else R.dimen.qsb_widget_height
+                    )
                 isQsbInline = (inv.inlineQsb[typeIndex] && canQsbInline) || inv.isFixedLandscape
-                qsbShadowHeight = res.getDimensionPixelSize(R.dimen.qsb_shadow_height)
+                qsbShadowHeight =
+                    if (isFinderPill) 0
+                    else res.getDimensionPixelSize(R.dimen.qsb_shadow_height)
                 qsbSpace = responsiveHotseatSpec.hotseatQsbSpace
                 minQsbMargin = res.getDimensionPixelSize(R.dimen.min_qsb_margin)
             } else {
@@ -204,6 +210,7 @@ data class HotseatProfileInitialValues(
                         isQsbInline = isQsbInline,
                     ),
                 isQsbInline = isQsbInline,
+                isFinderPill = isFinderPill && showQsbInHotseat,
             )
         }
     }

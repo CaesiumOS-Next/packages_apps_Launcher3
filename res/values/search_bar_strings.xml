@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="search_bar_style_title">Search bar style</string>
+    <string name="search_bar_style_pixel">Pixel Search</string>
+    <string name="search_bar_style_finder">Finder pill</string>
+    <string name="finder_pill_label">Finder</string>
+
+    <string-array name="search_bar_style_entries" translatable="false">
+        <item>@string/search_bar_style_pixel</item>
+        <item>@string/search_bar_style_finder</item>
+    </string-array>
+    <string-array name="search_bar_style_values" translatable="false">
+        <item>pixel</item>
+        <item>finder</item>
+    </string-array>
+
+    <dimen name="finder_pill_height">36dp</dimen>
+</resources>

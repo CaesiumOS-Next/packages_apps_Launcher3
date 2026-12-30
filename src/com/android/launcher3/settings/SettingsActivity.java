@@ -359,11 +359,6 @@ public class SettingsActivity extends FragmentActivity
                             .bindWidgetReconfigureOption(activity, preference);
                     return true;
                 }
-                case KEY_SHOW_QSB_ON_HOMESCREEN: {
-                    return Flags.enableFixedQsbAtBottom();
-                }
-                case HOME_SEARCH_BAR_SETTINGS:
-                    return Flags.enableFixedQsbAtBottom();
             }
             return true;
         }

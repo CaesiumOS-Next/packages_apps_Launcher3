@@ -73,6 +73,10 @@ class DeviceProfileBuilder(
     private lateinit var iconSizeSteps: IconSizeSteps
 
     var showQsbInHotseat = true
+    private var isFinderPill = false
+
+    /** Sets whether the hotseat search bar uses the compact Finder pill above the icons. */
+    fun setIsFinderPill(isFinderPill: Boolean) = apply { this.isFinderPill = isFinderPill }
 
     fun setExternalDisplay(isExternalDisplay: Boolean) = apply {
         this.isExternalDisplay = isExternalDisplay
@@ -228,6 +232,7 @@ class DeviceProfileBuilder(
                 isVerticalBarLayout, /*responsiveWorkspaceCellSpec*/
                 responsiveWorkspaceCellSpec,
                 showQsbInHotseat,
+                isFinderPill,
             )
         var allAppsTopPadding = deviceProperties.insets.top
         val numFolderRows = inv.numFolderRows[typeIndex]

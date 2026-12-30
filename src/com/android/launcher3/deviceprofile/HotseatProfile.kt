@@ -59,6 +59,7 @@ data class HotseatProfile(
     val qsbVisualHeight: Int,
     val qsbSpace: Int,
     val qsbWidth: Int,
+    val isFinderPill: Boolean = false,
 ) {
 
     companion object Factory {
@@ -376,6 +377,7 @@ data class HotseatProfile(
                 qsbWidth = hotseatWithBorderAndSpace.qsbWidth,
                 borderSpace = hotseatWithBorderAndSpace.borderSpace,
                 isQsbInline = hotseatProfileInitialValues.isQsbInline,
+                isFinderPill = hotseatProfileInitialValues.isFinderPill,
             )
         }
     }

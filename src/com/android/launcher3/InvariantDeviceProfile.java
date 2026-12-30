@@ -21,6 +21,7 @@ import static com.android.launcher3.LauncherPrefs.ENABLE_TWOLINE_ALLAPPS_TOGGLE;
 import static com.android.launcher3.LauncherPrefs.FIXED_LANDSCAPE_MODE;
 import static com.android.launcher3.LauncherPrefs.GRID_NAME;
 import static com.android.launcher3.LauncherPrefs.NON_FIXED_LANDSCAPE_GRID_NAME;
+import static com.android.launcher3.LauncherPrefs.SEARCH_BAR_STYLE;
 import static com.android.launcher3.LauncherPrefs.SHOW_QSB_ON_HOMESCREEN;
 import static com.android.launcher3.LauncherPrefs.WORKSPACE_ITEMS_LABEL_HIDDEN;
 import static com.android.launcher3.Utilities.dpiFromPx;
@@ -247,7 +248,7 @@ public class InvariantDeviceProfile {
                     && com.android.systemui.shared.Flags.workspaceItemsLabelHidden()) {
                 onConfigChanged();
             } else if (SHOW_QSB_ON_HOMESCREEN.getSharedPrefKey().equals(key)
-                    && Flags.enableFixedQsbAtBottom()) {
+                    || SEARCH_BAR_STYLE.getSharedPrefKey().equals(key)) {
                 onConfigChanged();
             }
         };
@@ -255,12 +256,14 @@ public class InvariantDeviceProfile {
                 FIXED_LANDSCAPE_MODE,
                 ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN,
-                SHOW_QSB_ON_HOMESCREEN);
+                SHOW_QSB_ON_HOMESCREEN,
+                SEARCH_BAR_STYLE);
         lifeCycle.addCloseable(() -> prefs.removeListener(prefListener,
                 FIXED_LANDSCAPE_MODE,
                 ENABLE_TWOLINE_ALLAPPS_TOGGLE,
                 WORKSPACE_ITEMS_LABEL_HIDDEN,
-                SHOW_QSB_ON_HOMESCREEN));
+                SHOW_QSB_ON_HOMESCREEN,
+                SEARCH_BAR_STYLE));
 
         SimpleBroadcastReceiver localeReceiver = new SimpleBroadcastReceiver(context,
                 mMainExecutor, i -> onConfigChanged());
@@ -371,9 +374,9 @@ public class InvariantDeviceProfile {
             if (com.android.systemui.shared.Flags.workspaceItemsLabelHidden()) {
                 builder.setIsWorkspaceItemsLabelHidden(mPrefs.get(WORKSPACE_ITEMS_LABEL_HIDDEN));
             }
-            if (Flags.enableFixedQsbAtBottom()) {
-                builder.setShowQsbInHotseat(mPrefs.get(SHOW_QSB_ON_HOMESCREEN));
-            }
+            builder.setShowQsbInHotseat(mPrefs.get(SHOW_QSB_ON_HOMESCREEN));
+            builder.setIsFinderPill(
+                    LauncherPrefs.SEARCH_BAR_STYLE_FINDER.equals(mPrefs.get(SEARCH_BAR_STYLE)));
             localSupportedProfiles.add(builder.build());
 
             // Wallpaper size should be the maximum of the all possible sizes Launcher expects
