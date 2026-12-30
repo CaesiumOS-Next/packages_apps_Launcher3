@@ -126,6 +126,7 @@ class WorkspaceItemProcessor(
                 Favorites.ITEM_TYPE_APP_GROUP -> processFolderOrAppPair()
                 Favorites.ITEM_TYPE_APPWIDGET,
                 Favorites.ITEM_TYPE_CUSTOM_APPWIDGET -> processWidget()
+                Favorites.ITEM_TYPE_WIDGET_STACK -> processWidgetStack()
                 Favorites.ITEM_TYPE_FILE_SYSTEM_FILE,
                 Favorites.ITEM_TYPE_FILE_SYSTEM_FOLDER -> processFileSystemItem()
             }
@@ -561,7 +562,9 @@ class WorkspaceItemProcessor(
             )
             return
         }
-        if (!c.isOnWorkspaceOrHotseat) {
+        // A positive container is the id of a widget stack. Rows with a container that is not a
+        // widget stack are removed in finalizeData().
+        if (!c.isOnWorkspaceOrHotseat && c.container < 0) {
             c.markDeleted(
                 "processWidget: invalid Widget container != CONTAINER_DESKTOP nor CONTAINER_HOTSEAT." +
                     " id=${c.id}," +
@@ -691,6 +694,27 @@ class WorkspaceItemProcessor(
         c.checkAndAddItem(appWidgetInfo, loadedItems, memoryLogger)
     }
 
+    /**
+     * Loads a widget stack. The member widgets are separate rows that point to the stack with their
+     * container, they are attached to the stack when they are added to the model.
+     */
+    private fun processWidgetStack() {
+        if (c.container != Favorites.CONTAINER_DESKTOP || c.spanX <= 0 || c.spanY <= 0) {
+            c.markDeleted(
+                "processWidgetStack: invalid widget stack, id=${c.id}, container=${c.container}" +
+                    ", span=${c.spanX}x${c.spanY}",
+                RestoreError.INVALID_WIDGET_CONTAINER,
+            )
+            return
+        }
+        val stack = c.findOrMakeWidgetStack(c.id, loadedItems)
+        c.applyCommonProperties(stack)
+        stack.spanX = c.spanX
+        stack.spanY = c.spanY
+        c.markRestored()
+        c.checkAndAddItem(stack, loadedItems, memoryLogger)
+    }
+
     /** Restores file system items coming from the DB ([LoaderCursor]). */
     private fun processFileSystemItem() {
         // NOTE: File system items are represented by device-specific URIs that are not unique
@@ -804,6 +828,11 @@ class WorkspaceItemProcessor(
         // Cleans up app pairs if they don't have the right number of member apps (2).
         modelDbController.deleteItemsBasedOnItemIdQuery(BAD_APP_PAIR_QUERY)
 
+        // Deletes widgets that point to a container that is not a widget stack, and widget stacks
+        // that lost all their widgets.
+        modelDbController.deleteItemsBasedOnItemIdQuery(BAD_WIDGET_CONTAINER_QUERY)
+        modelDbController.deleteItemsBasedOnItemIdQuery(EMPTY_WIDGET_STACK_QUERY)
+
         // Deletes any app with a container id that doesn't exist.
         modelDbController.deleteItemsBasedOnItemIdQuery(ORPHAN_APPS_QUERY)
 
@@ -837,6 +866,10 @@ class WorkspaceItemProcessor(
         // language=sql
         private const val EMPTY_FOLDER_QUERY =
             "$ITEM_TYPE = $ITEM_TYPE_FOLDER AND $_ID NOT IN (SELECT $CONTAINER FROM $TABLE_NAME)"
+        private const val EMPTY_WIDGET_STACK_QUERY =
+            "$ITEM_TYPE = ${Favorites.ITEM_TYPE_WIDGET_STACK} AND $_ID NOT IN (SELECT $CONTAINER FROM $TABLE_NAME)"
+        private const val BAD_WIDGET_CONTAINER_QUERY =
+            "$ITEM_TYPE = ${Favorites.ITEM_TYPE_APPWIDGET} AND $CONTAINER >= 0 AND $CONTAINER NOT IN (SELECT $_ID FROM $TABLE_NAME WHERE $ITEM_TYPE = ${Favorites.ITEM_TYPE_WIDGET_STACK})"
         private const val ORPHAN_APPS_QUERY =
             "$CONTAINER >= 0 AND $CONTAINER NOT IN (SELECT $_ID FROM $TABLE_NAME )"
         private val BAD_APP_PAIR_QUERY =

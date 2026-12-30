@@ -29,6 +29,7 @@ import static com.android.launcher3.model.data.FolderInfo.willAcceptItemType;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ObjectAnimator;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -173,6 +174,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     private int mLargeOverflowCenterX;
     private int mLargeOverflowCenterY;
     private boolean mLargeAnimationMode = false;
+    // Hover feedback while an item that can be added is dragged over a large folder.
+    private static final float LARGE_ACCEPT_SCALE = 1.06f;
+    private static final int LARGE_ACCEPT_DURATION = 200;
+    private float mLargeAcceptScale = 1f;
+    private ValueAnimator mLargeAcceptAnim;
 
     private static final Property<FolderIcon, Float> DOT_SCALE_PROPERTY
             = new Property<FolderIcon, Float>(Float.TYPE, "dotScale") {
@@ -332,7 +338,9 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         CellLayoutLayoutParams lp = (CellLayoutLayoutParams) getLayoutParams();
         CellLayout cl = (CellLayout) getParent().getParent();
 
-        if (!isLargeFolder()) {
+        if (isLargeFolder()) {
+            animateLargeAccept(LARGE_ACCEPT_SCALE);
+        } else {
             mBackground.animateToAccept(cl, lp.getCellX(), lp.getCellY());
         }
         mOpenAlarm.setOnAlarmListener(mOnOpenListener);
@@ -377,7 +385,25 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
 
     public void onDragExit() {
         mBackground.animateToRest();
+        animateLargeAccept(1f);
         mOpenAlarm.cancelAlarm();
+    }
+
+    private void animateLargeAccept(float scale) {
+        if (mLargeAcceptAnim != null) {
+            mLargeAcceptAnim.cancel();
+            mLargeAcceptAnim = null;
+        }
+        if (mLargeAcceptScale == scale) {
+            return;
+        }
+        mLargeAcceptAnim = ValueAnimator.ofFloat(mLargeAcceptScale, scale);
+        mLargeAcceptAnim.setDuration(LARGE_ACCEPT_DURATION);
+        mLargeAcceptAnim.addUpdateListener(anim -> {
+            mLargeAcceptScale = (float) anim.getAnimatedValue();
+            invalidate();
+        });
+        mLargeAcceptAnim.start();
     }
 
     private void onDrop(final ItemInfo item, DragObject d, Rect finalRect,
@@ -406,6 +432,11 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
                 setScaleX(scaleX);
                 setScaleY(scaleY);
                 workspace.resetTransitionTransform();
+            }
+
+            if (isLargeFolder() && !mLargePlate.isEmpty()) {
+                dropIntoLargeFolder(item, d, to, scaleRelativeToDragLayer, index);
+                return;
             }
 
             int numItemsInPreview = Math.min(MAX_NUM_ITEMS_IN_PREVIEW, index + 1);
@@ -478,6 +509,76 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         } else {
             getFolder().addFolderContent(item);
         }
+    }
+
+    /**
+     * Adds a dropped item to a large folder, animating it into its slot, or into the overflow
+     * preview if it does not get a slot of its own.
+     */
+    private void dropIntoLargeFolder(ItemInfo item, DragObject d, Rect to,
+            float scaleRelativeToDragLayer, int index) {
+        getFolder().addFolderContent(item, index, true);
+
+        int n = mInfo.getLargeFolderSize();
+        int position = mInfo.getContents().indexOf(item);
+        boolean hasSlot = position >= 0 && position < mInfo.getLargeVisibleCount();
+        int workspaceIconSize =
+                mActivity.getDeviceProfile().getWorkspaceProfile().getIconSizePx();
+
+        int[] center = new int[] {mLargeOverflowCenterX, mLargeOverflowCenterY};
+        float finalScale = 0.25f;
+        if (hasSlot) {
+            int gridH = Math.max(mLargeMeasuredH - getLargeLabelHeight(), n);
+            getLargeSlotCenter(position, n, mLargeMeasuredW, gridH, center);
+            BubbleTextView slot = findLargeSlot(item);
+            finalScale = 1f;
+            if (slot != null) {
+                finalScale = (float) slot.getIconSize() / workspaceIconSize;
+                slot.setVisibility(INVISIBLE);
+            }
+        }
+        finalScale *= scaleRelativeToDragLayer;
+        DragView animateView = d.dragView;
+        to.offset(Math.round(scaleRelativeToDragLayer * center[0])
+                        - animateView.getMeasuredWidth() / 2,
+                Math.round(scaleRelativeToDragLayer * center[1])
+                        - animateView.getMeasuredHeight() / 2);
+
+        // Account for potentially different icon sizes with non-default grid settings
+        if (d.dragSource instanceof ActivityAllAppsContainerView) {
+            finalScale *= (1f * workspaceIconSize
+                    / mActivity.getDeviceProfile().getAllAppsProfile().getIconSizePx());
+        }
+
+        ((Launcher) mActivity).getDragLayer().animateView(animateView, to, hasSlot ? 1f : 0f,
+                finalScale, finalScale, DROP_IN_ANIMATION_DURATION,
+                Interpolators.DECELERATE_2,
+                () -> {
+                    // The slots may have been rebuilt while the animation was running.
+                    BubbleTextView slot = findLargeSlot(item);
+                    if (slot != null) {
+                        slot.setVisibility(mBackgroundIsVisible ? VISIBLE : INVISIBLE);
+                    }
+                    mFolder.showItem(item);
+                },
+                DragLayer.ANIMATION_END_DISAPPEAR, null);
+
+        mFolder.hideItem(item);
+        d.folderNameSuggestionLoader.getSuggestedFolderName(mInfo.getAppContents(),
+                folderNameInfos -> postDelayed(() -> {
+                    setLabelSuggestion(folderNameInfos, d.logInstanceId);
+                    invalidate();
+                }, DROP_IN_ANIMATION_DURATION));
+    }
+
+    @Nullable
+    private BubbleTextView findLargeSlot(ItemInfo item) {
+        for (BubbleTextView slot : mLargeSlotViews) {
+            if (slot != null && slot.getTag() == item) {
+                return slot;
+            }
+        }
+        return null;
     }
 
     /**
@@ -690,19 +791,8 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     public void drawDot(Canvas canvas) {
-        if (isLargeFolder()) {
-            // Icons in the slots draw their own dots, so only the overflow items need one here.
-            if (mForceHideDot || !mInfo.hasLargeOverflow() || !hasDot()) return;
-            Rect iconBounds = mDotParams.iconBounds;
-            int size = mBackground.previewSize;
-            iconBounds.left = mLargePlate.centerX() - size / 2;
-            iconBounds.right = iconBounds.left + size;
-            iconBounds.top = mLargePlate.top;
-            iconBounds.bottom = iconBounds.top + size;
-            mDotParams.scale = Math.max(0, mDotScale);
-            mDotRenderer.draw(canvas, mDotParams);
-            return;
-        }
+        // Large folders show no aggregate dot: the icons in the slots draw their own.
+        if (isLargeFolder()) return;
         if (!mForceHideDot && ((mDotInfo != null && mDotInfo.hasDot()) || mDotScale > 0)) {
             Rect iconBounds = mDotParams.iconBounds;
             // FolderIcon draws the icon to be top-aligned (with padding) & horizontally-centered
@@ -1089,6 +1179,14 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
     }
 
     private void dispatchDrawLarge(Canvas canvas) {
+        int saveCount = canvas.save();
+        canvas.scale(mLargeAcceptScale, mLargeAcceptScale,
+                mLargePlate.exactCenterX(), mLargePlate.exactCenterY());
+        drawLargeContent(canvas);
+        canvas.restoreToCount(saveCount);
+    }
+
+    private void drawLargeContent(Canvas canvas) {
         if (mBackgroundIsVisible && !mLargePlate.isEmpty()) {
             float radius = getResources().getDimension(R.dimen.large_folder_plate_radius);
             canvas.drawRoundRect(mLargePlateF, radius, radius, mLargePlatePaint);
@@ -1106,7 +1204,6 @@ public class FolderIcon extends FrameLayout implements FloatingIconViewCompanion
         if (!mBackground.drawingDelegated()) {
             mBackground.drawBackgroundStroke(canvas);
         }
-        drawDot(canvas);
     }
 
     /**

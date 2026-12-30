@@ -22,6 +22,7 @@ enum class PoppableType {
     FOLDER,
     WIDGET,
     APP_PAIR,
+    WIDGET_STACK,
 }
 
 /** Items for which we can trigger a popup menu would implement this interface. */

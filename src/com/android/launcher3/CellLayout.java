@@ -934,13 +934,24 @@ public class CellLayout extends ViewGroup {
      * Returns the distance between the given coordinate and the visual center of the given cell.
      */
     public float getDistanceFromWorkspaceCellVisualCenter(float x, float y, int[] cell) {
+        // A large folder accepts drops anywhere in any of the cells it covers.
+        if (isLargeFolderAt(cell[0], cell[1])) {
+            return 0f;
+        }
         getWorkspaceCellVisualCenter(cell[0], cell[1], mTmpPoint);
         return (float) Math.hypot(x - mTmpPoint[0], y - mTmpPoint[1]);
     }
 
+    private boolean isLargeFolderAt(int cellX, int cellY) {
+        return getChildAt(cellX, cellY) instanceof com.android.launcher3.folder.FolderIcon icon
+                && icon.isLargeFolder();
+    }
+
     private void getWorkspaceCellVisualCenter(int cellX, int cellY, int[] outPoint) {
         View child = getChildAt(cellX, cellY);
-        if (child instanceof DraggableView) {
+        // The visual bounds of a large folder are relative to its own top-left cell, not to
+        // whichever of its cells was asked about, so fall back to the plain cell center.
+        if (child instanceof DraggableView && !isLargeFolderAt(cellX, cellY)) {
             DraggableView draggableChild = (DraggableView) child;
             if (draggableChild.getViewType() == DRAGGABLE_ICON) {
                 cellToPoint(cellX, cellY, outPoint);
